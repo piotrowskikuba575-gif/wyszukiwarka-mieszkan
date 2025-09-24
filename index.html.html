@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personalna Wyszukiwarka Mieszkań - Rotterdam</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .loader {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .modal-overlay, .modal-container { transition: all 0.3s ease; }
+        .listing-card { cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease; }
+        .listing-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05); }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 relative">
+        <!-- Przycisk Ustawień -->
+        <div class="absolute top-4 right-4 md:top-8 md:right-8 z-20">
+            <button id="settings-btn" class="bg-white p-3 rounded-full shadow-md hover:bg-gray-200 transition-colors" title="Ustawienia danych osobowych">
+                <i class="ph ph-gear text-2xl text-gray-700"></i>
+            </button>
+        </div>
+
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Wyszukiwarka Mieszkań</h1>
+            <p class="text-gray-600 mt-2">Twoje centrum ofert wynajmu w Rotterdamie</p>
+        </header>
+
+        <!-- Sekcja filtrów (bez zmian) -->
+        <div class="bg-white p-6 rounded-lg shadow-md mb-8 sticky top-4 z-10">
+            <h2 class="text-xl font-semibold mb-4">Filtruj wyniki</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                    <label for="priceRange" class="block text-sm font-medium text-gray-700">Cena (€/miesiąc)</label>
+                    <input id="priceRange" type="range" min="500" max="3000" value="3000" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                    <div class="text-right font-medium text-blue-600 mt-1">do <span id="priceValue">3000</span> €</div>
+                </div>
+                <div>
+                    <label for="sizeRange" class="block text-sm font-medium text-gray-700">Powierzchnia (m²)</label>
+                    <input id="sizeRange" type="range" min="20" max="200" value="20" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                    <div class="text-right font-medium text-blue-600 mt-1">od <span id="sizeValue">20</span> m²</div>
+                </div>
+                <div>
+                    <label for="roomsSelect" class="block text-sm font-medium text-gray-700">Liczba pokoi</label>
+                    <select id="roomsSelect" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md">
+                        <option value="0">Wszystkie</option><option value="1">1+</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Platformy mieszkaniowe (bez zmian) -->
+        <div id="platforms-section" class="mb-8">
+            <h2 class="text-2xl font-semibold mb-4 text-gray-800">Polecane Platformy Mieszkaniowe</h2>
+            <div id="platforms-container" class="bg-white p-6 rounded-lg shadow-md grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                <div id="platforms-loader" class="col-span-full flex justify-center items-center text-gray-500">
+                    <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    Pobieranie listy...
+                </div>
+            </div>
+        </div>
+
+        <!-- Wyniki wyszukiwania -->
+        <main>
+            <div id="results-info" class="mb-4 text-gray-600"></div>
+            <div id="listings-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div id="listings-loader" class="col-span-full flex justify-center p-10"><div class="loader"></div></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal Ustawień Danych Użytkownika (bez zmian) -->
+    <div id="settings-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden">
+        <div id="settings-modal-overlay" class="absolute inset-0 bg-black bg-opacity-50 modal-overlay"></div>
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg z-10 modal-container scale-95">
+            <div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-semibold">Twoje Dane do Aplikacji</h2><button id="close-settings-modal-btn" class="text-gray-500 hover:text-gray-800"><i class="ph ph-x text-2xl"></i></button></div>
+            <p class="text-gray-600 mb-6">Te informacje zostaną użyte do automatycznego wypełnienia wiadomości e-mail. Dane są zapisywane tylko w Twojej przeglądarce.</p>
+            <form id="user-data-form" class="space-y-4">
+                <div><label for="userName" class="block text-sm font-medium text-gray-700">Imię i Nazwisko</label><input type="text" id="userName" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" required></div>
+                <div><label for="userEmail" class="block text-sm font-medium text-gray-700">Adres E-mail</label><input type="email" id="userEmail" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" required></div>
+                <div><label for="userPhone" class="block text-sm font-medium text-gray-700">Numer Telefonu</label><input type="tel" id="userPhone" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500"></div>
+                <div><label for="userMessage" class="block text-sm font-medium text-gray-700">Szablon Wiadomości</label><textarea id="userMessage" rows="5" class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500" placeholder="Szanowni Państwo, piszę w sprawie oferty..."></textarea></div>
+                <div class="flex justify-end space-x-4 pt-4"><button type="button" id="cancel-settings-modal-btn" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300">Anuluj</button><button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">Zapisz Dane</button></div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Toast i Alert (bez zmian) -->
+    <div id="toast-notification" class="fixed bottom-5 right-5 bg-green-500 text-white py-3 px-5 rounded-lg shadow-xl translate-x-[120%] transition-transform duration-500">Dane zostały zapisane!</div>
+    <div id="alert-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden"><div class="absolute inset-0 bg-black bg-opacity-50"></div><div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm z-10 mx-4"><h3 class="text-lg font-medium text-gray-900 mb-4">Informacja</h3><p id="alert-message" class="text-gray-600 mb-6"></p><div class="flex justify-end"><button id="alert-ok-btn" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 w-full sm:w-auto">OK</button></div></div></div>
+
+    <!-- NOWOŚĆ: Modal Podglądu Oferty -->
+    <div id="details-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden">
+        <div id="details-modal-overlay" class="absolute inset-0 bg-black bg-opacity-75 modal-overlay"></div>
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-3xl z-10 modal-container scale-95 max-h-[90vh] flex flex-col">
+            <header class="p-4 border-b flex justify-between items-center">
+                <h2 id="details-address" class="text-xl font-semibold">Szczegóły Oferty</h2>
+                <button id="close-details-modal-btn" class="text-gray-500 hover:text-gray-800"><i class="ph ph-x text-3xl"></i></button>
+            </header>
+            <main class="p-6 overflow-y-auto">
+                <img id="details-image" src="" alt="Zdjęcie mieszkania" class="w-full h-64 object-cover rounded-lg mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                    <div class="bg-gray-100 p-4 rounded-lg text-center">
+                        <div class="text-sm text-gray-500">Cena</div>
+                        <div id="details-price" class="text-2xl font-bold text-blue-600"></div>
+                    </div>
+                    <div class="bg-gray-100 p-4 rounded-lg text-center">
+                        <div class="text-sm text-gray-500">Powierzchnia</div>
+                        <div id="details-size" class="text-2xl font-bold"></div>
+                    </div>
+                    <div class="bg-gray-100 p-4 rounded-lg text-center">
+                        <div class="text-sm text-gray-500">Pokoje</div>
+                        <div id="details-rooms" class="text-2xl font-bold"></div>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-lg font-semibold mb-2">Opis</h3>
+                    <p id="details-description" class="text-gray-600 leading-relaxed">
+                        To jest przykładowy opis. W prawdziwej aplikacji w tym miejscu znalazłyby się szczegółowe informacje o nieruchomości, takie jak jej stan, wyposażenie, lokalizacja i dostępne udogodnienia. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
+                    </p>
+                </div>
+            </main>
+            <footer class="p-4 border-t bg-gray-50 flex justify-end">
+                 <button id="details-apply-btn" class="w-full sm:w-auto bg-green-500 text-white px-6 py-3 rounded-md hover:bg-green-600 transition-colors flex items-center justify-center space-x-2">
+                    <i class="ph ph-paper-plane-tilt text-xl"></i>
+                    <span>Aplikuj jednym kliknięciem</span>
+                </button>
+            </footer>
+        </div>
+    </div>
+
+
+    <script>
+        let allListings = [];
+
+        // --- ELEMENTY DOM ---
+        const listingsContainer = document.getElementById('listings-container');
+        const settingsModal = document.getElementById('settings-modal');
+        // ... (stare elementy DOM) ...
+        const detailsModal = document.getElementById('details-modal');
+
+        
+        // --- FUNKCJA RENDEROWANIA OFERT (ZAKTUALIZOWANA) ---
+        function renderListings(listings) {
+            listingsContainer.innerHTML = '';
+            if (listings.length === 0) {
+                 listingsContainer.innerHTML = `<p class="text-gray-500 col-span-full text-center">Brak ofert spełniających podane kryteria.</p>`;
+                 return;
+            }
+            listings.forEach(listing => {
+                // Dodajemy data-id do karty, aby wiedzieć, którą otworzyć
+                const card = `
+                    <div class="bg-white rounded-lg shadow-md overflow-hidden flex flex-col listing-card" data-id="${listing.id}">
+                        <img src="${listing.imageUrl}" alt="Zdjęcie mieszkania" class="w-full h-48 object-cover pointer-events-none">
+                        <div class="p-4 flex flex-col flex-grow pointer-events-none">
+                            <h3 class="text-lg font-semibold truncate">${listing.address}</h3>
+                            <div class="text-gray-600 mt-2 flex justify-between items-center">
+                                <span class="text-xl font-bold text-blue-600">${listing.price} €</span>
+                                <div class="flex space-x-4 text-sm"><span>${listing.size} m²</span><span>${listing.rooms} pok.</span></div>
+                            </div>
+                            <div class="mt-auto pt-4 border-t border-gray-200">
+                                <span class="block w-full text-blue-600 text-center py-2 font-semibold">Zobacz szczegóły</span>
+                            </div>
+                        </div>
+                    </div>`;
+                listingsContainer.innerHTML += card;
+            });
+        }
+        
+        // --- LOGIKA MODALI (wspólne funkcje) ---
+        function openGenericModal(modalElement) {
+            modalElement.classList.remove('hidden');
+            setTimeout(() => {
+                modalElement.querySelector('.modal-overlay').classList.remove('opacity-0');
+                modalElement.querySelector('.modal-container').classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeGenericModal(modalElement) {
+            modalElement.querySelector('.modal-overlay').classList.add('opacity-0');
+            modalElement.querySelector('.modal-container').classList.add('scale-95');
+            setTimeout(() => modalElement.classList.add('hidden'), 300);
+        }
+
+        // --- LOGIKA MODALA PODGLĄDU SZCZEGÓŁÓW ---
+        const closeDetailsBtn = document.getElementById('close-details-modal-btn');
+        const detailsOverlay = document.getElementById('details-modal-overlay');
+        const detailsApplyBtn = document.getElementById('details-apply-btn');
+
+        function openDetailsModal(listing) {
+            document.getElementById('details-address').textContent = listing.address;
+            document.getElementById('details-image').src = listing.imageUrl.replace('400x300', '800x600'); // Większy obrazek
+            document.getElementById('details-price').textContent = `${listing.price} €`;
+            document.getElementById('details-size').textContent = `${listing.size} m²`;
+            document.getElementById('details-rooms').textContent = `${listing.rooms}`;
+            detailsApplyBtn.dataset.address = listing.address; // Ustawiamy adres dla przycisku Aplikuj
+            openGenericModal(detailsModal);
+        }
+        
+        closeDetailsBtn.addEventListener('click', () => closeGenericModal(detailsModal));
+        detailsOverlay.addEventListener('click', () => closeGenericModal(detailsModal));
+
+        // Event listener dla otwierania podglądu
+        listingsContainer.addEventListener('click', (e) => {
+            const card = e.target.closest('.listing-card');
+            if (card) {
+                const listingId = parseInt(card.dataset.id);
+                const listing = allListings.find(l => l.id === listingId);
+                if (listing) {
+                    openDetailsModal(listing);
+                }
+            }
+        });
+
+
+        // --- LOGIKA APLIKACJI (w większości bez zmian) ---
+        
+        // Funkcja do aplikowania (wspólna dla obu przycisków)
+        function handleApply(address) {
+            const userDataString = localStorage.getItem('userData');
+            if (!userDataString) {
+                showAlert('Proszę najpierw wypełnić swoje dane w ustawieniach (ikona koła zębatego w prawym górnym rogu).');
+                openGenericModal(settingsModal);
+                return;
+            }
+            const userData = JSON.parse(userDataString);
+            if (!userData.name || !userData.email) {
+                showAlert('Imię i e-mail są wymagane. Proszę uzupełnić dane w ustawieniach.');
+                openGenericModal(settingsModal);
+                return;
+            }
+            const subject = `Zapytanie o ofertę wynajmu: ${address}`;
+            const body = `${userData.message}\n\n---\nZ poważaniem,\n${userData.name}\nE-mail: ${userData.email}\nTelefon: ${userData.phone}`;
+            const mailtoLink = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+            window.location.href = mailtoLink;
+        }
+        
+        detailsApplyBtn.addEventListener('click', (e) => handleApply(e.currentTarget.dataset.address));
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            // Logika ustawień i alertów (skrócona dla zwięzłości)
+            const settingsBtn = document.getElementById('settings-btn');
+            const closeSettingsBtn = document.getElementById('close-settings-modal-btn');
+            const cancelSettingsBtn = document.getElementById('cancel-settings-modal-btn');
+            const settingsOverlay = document.getElementById('settings-modal-overlay');
+            settingsBtn.addEventListener('click', () => openGenericModal(settingsModal));
+            closeSettingsBtn.addEventListener('click', () => closeGenericModal(settingsModal));
+            cancelSettingsBtn.addEventListener('click', () => closeGenericModal(settingsModal));
+            settingsOverlay.addEventListener('click', () => closeGenericModal(settingsModal));
+
+            const alertModal = document.getElementById('alert-modal');
+            const alertOkBtn = document.getElementById('alert-ok-btn');
+            alertOkBtn.addEventListener('click', () => alertModal.classList.add('hidden'));
+
+            function showAlert(message) {
+                document.getElementById('alert-message').textContent = message;
+                alertModal.classList.remove('hidden');
+            }
+
+            const userDataForm = document.getElementById('user-data-form');
+            const toastNotification = document.getElementById('toast-notification');
+            userDataForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const userData = { name: document.getElementById('userName').value, email: document.getElementById('userEmail').value, phone: document.getElementById('userPhone').value, message: document.getElementById('userMessage').value };
+                localStorage.setItem('userData', JSON.stringify(userData));
+                closeGenericModal(settingsModal);
+                toastNotification.classList.remove('translate-x-[120%]');
+                setTimeout(() => { toastNotification.classList.add('translate-x-[120%]'); }, 3000);
+            });
+            
+            function loadUserData() {
+                const savedData = localStorage.getItem('userData');
+                if (savedData) {
+                    const userData = JSON.parse(savedData);
+                    document.getElementById('userName').value = userData.name || '';
+                    document.getElementById('userEmail').value = userData.email || '';
+                    document.getElementById('userPhone').value = userData.phone || '';
+                    document.getElementById('userMessage').value = userData.message || '';
+                }
+            }
+            loadUserData();
+
+            // GŁÓWNA LOGIKA POBIERANIA DANYCH I FILTROWANIA
+            const priceRange = document.getElementById('priceRange');
+            const priceValue = document.getElementById('priceValue');
+            const sizeRange = document.getElementById('sizeRange');
+            const sizeValue = document.getElementById('sizeValue');
+            const roomsSelect = document.getElementById('roomsSelect');
+            const resultsInfo = document.getElementById('results-info');
+
+            function applyFilters() {
+                const maxPrice = parseInt(priceRange.value);
+                const minSize = parseInt(sizeRange.value);
+                const minRooms = parseInt(roomsSelect.value);
+                const filteredListings = allListings.filter(l => l.price <= maxPrice && l.size >= minSize && (minRooms == 0 ? true : l.rooms >= minRooms));
+                resultsInfo.textContent = `Znaleziono ${filteredListings.length} z ${allListings.length} przykładowych ofert.`;
+                renderListings(filteredListings);
+            }
+
+            async function fetchData(url, containerId, loaderId, processFn) {
+                const container = document.getElementById(containerId);
+                const loader = document.getElementById(loaderId);
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error(`Błąd sieci: ${response.status}`);
+                    const data = await response.json();
+                    if(loader) loader.style.display = 'none';
+                    processFn(data);
+                } catch (error) {
+                    console.error(`Nie udało się pobrać danych z ${url}:`, error);
+                    if(loader) loader.style.display = 'none';
+                    container.innerHTML = `<p class="text-red-500 col-span-full text-center p-8 bg-red-50 rounded-lg"><b>Błąd:</b> Nie można połączyć się z serwerem.<br>Upewnij się, że serwer Python ('app.py') jest uruchomiony w terminalu.</p>`;
+                }
+            }
+
+            fetchData('http://127.0.0.1:5000/api/listings', 'listings-container', 'listings-loader', data => {
+                allListings = data;
+                applyFilters();
+            });
+            fetchData('http://127.0.0.1:5000/api/platforms', 'platforms-container', 'platforms-loader', platforms => {
+                const container = document.getElementById('platforms-container');
+                container.innerHTML = '';
+                platforms.forEach(platform => {
+                    container.innerHTML += `<a href="${platform.url}" target="_blank" rel="noopener noreferrer" class="bg-gray-50 p-3 rounded-md text-center text-blue-700 font-medium hover:bg-blue-100 hover:shadow-sm transition-all duration-200">${platform.name}</a>`;
+                });
+            });
+
+            priceRange.addEventListener('input', e => { priceValue.textContent = e.target.value; applyFilters(); });
+            sizeRange.addEventListener('input', e => { sizeValue.textContent = e.target.value; applyFilters(); });
+            roomsSelect.addEventListener('change', applyFilters);
+            priceValue.textContent = priceRange.value;
+            sizeValue.textContent = sizeRange.value;
+        });
+    </script>
+</body>
+</html>
+
